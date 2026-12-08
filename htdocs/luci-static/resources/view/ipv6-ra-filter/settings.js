@@ -37,7 +37,7 @@ return view.extend({
 		o.rmempty = false;
 
 		o = s.option(form.ListValue, 'mode', _('Policy mode'));
-		o.value('blacklist', _('Blacklist - listed MAC addresses are blocked'));
+		o.value('blacklist', _('Blacklist - listed MAC addresses are denied'));
 		o.value('whitelist', _('Whitelist - only listed MAC addresses are allowed'));
 		o.default = 'blacklist';
 		o.rmempty = false;
@@ -61,29 +61,20 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = false;
 
-		o = s.option(form.Flag, 'block_gua', _('Filter GUA traffic'));
-		o.description = _('Drop IPv6 traffic using global unicast addresses (2000::/3) from denied clients.');
-		o.default = '1';
-		o.rmempty = false;
-
-		o = s.option(form.Flag, 'block_ula', _('Filter ULA traffic'));
-		o.description = _('Drop IPv6 traffic using unique local addresses (fc00::/7) from denied clients.');
-		o.default = '1';
-		o.rmempty = false;
-
 		o = s.option(form.DummyValue, '_scope', _('Effective scope'));
 		o.rawhtml = true;
 		o.cfgvalue = function() {
-			return _('ICMPv6 ND and DHCPv6 filters control address acquisition. GUA/ULA filters control traffic using those address ranges. The active list follows Policy mode and is reloaded after Save & Apply.');
+			return _('A blocked MAC cannot obtain any RA/SLAAC IPv6 address. GUA and ULA cannot be separated by firewall because RA is multicast and Router Solicitation carries no prefix class.');
 		};
 
 		activeMode = uci.get('ipv6_ra_filter', 'global', 'mode') || 'blacklist';
 
 		s = m.section(form.GridSection, 'blacklist');
 		s.title = _('Blacklist');
-		s.description = _('Denied clients in blacklist mode. This list is persisted independently from the whitelist.');
+		s.description = _('Listed MAC addresses are denied. This list is persisted independently from the whitelist.');
 		s.anonymous = true;
-		s.addable = true;
+		s.addremove = true;
+		s.addbtntitle = _('Add MAC address');
 		s.sortable = true;
 		s.filter = function() {
 			return activeMode === 'blacklist';
@@ -92,9 +83,10 @@ return view.extend({
 
 		s = m.section(form.GridSection, 'whitelist');
 		s.title = _('Whitelist');
-		s.description = _('Allowed clients in whitelist mode. An empty whitelist denies all matching clients.');
+		s.description = _('Only listed MAC addresses are allowed. An empty whitelist denies all matching clients.');
 		s.anonymous = true;
-		s.addable = true;
+		s.addremove = true;
+		s.addbtntitle = _('Add MAC address');
 		s.sortable = true;
 		s.filter = function() {
 			return activeMode === 'whitelist';
