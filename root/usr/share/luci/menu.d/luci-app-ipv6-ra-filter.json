@@ -1,0 +1,14 @@
+{
+	"admin/network/ipv6_ra_filter": {
+		"title": "IPv6 RA Filter",
+		"order": 65,
+		"action": {
+			"type": "view",
+			"path": "ipv6-ra-filter/settings"
+		},
+		"depends": {
+			"acl": [ "luci-app-ipv6-ra-filter" ],
+			"uci": { "ipv6_ra_filter": true }
+		}
+	}
+}

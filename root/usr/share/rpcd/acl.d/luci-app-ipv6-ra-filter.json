@@ -1,0 +1,11 @@
+{
+	"luci-app-ipv6-ra-filter": {
+		"description": "Grant access to IPv6 RA filter configuration",
+		"read": {
+			"uci": [ "ipv6_ra_filter" ]
+		},
+		"write": {
+			"uci": [ "ipv6_ra_filter" ]
+		}
+	}
+}

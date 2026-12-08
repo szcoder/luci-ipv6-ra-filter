@@ -1,0 +1,11 @@
+config global
+	option enabled '1'
+	option mode 'blacklist'
+	option lan_interface 'br-lan'
+	option block_icmpv6_nd '1'
+	option block_dhcpv6 '1'
+
+config device
+	option mac '00:11:22:33:44:55'
+	option comment '示例设备（默认禁用）'
+	option disabled '1'
