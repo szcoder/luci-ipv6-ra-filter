@@ -22,10 +22,9 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = false;
 
-		o = s.option(form.ListValue, 'mode', _('Policy mode'));
-		o.value('blacklist', _('Blacklist - listed MAC addresses are blocked'));
-		o.value('whitelist', _('Whitelist - only listed MAC addresses are allowed'));
-		o.default = 'blacklist';
+		o = s.option(form.Flag, 'whitelist_mode', _('Whitelist mode'));
+		o.description = _('Off = blacklist: listed MAC addresses are blocked. On = whitelist: only listed MAC addresses are allowed.');
+		o.default = '0';
 		o.rmempty = false;
 
 		o = s.option(form.Value, 'lan_interface', _('LAN interface'));
@@ -47,10 +46,20 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = false;
 
+		o = s.option(form.Flag, 'block_gua', _('Filter GUA traffic'));
+		o.description = _('Drop IPv6 traffic using global unicast addresses (2000::/3) from denied clients.');
+		o.default = '1';
+		o.rmempty = false;
+
+		o = s.option(form.Flag, 'block_ula', _('Filter ULA traffic'));
+		o.description = _('Drop IPv6 traffic using unique local addresses (fc00::/7) from denied clients.');
+		o.default = '1';
+		o.rmempty = false;
+
 		o = s.option(form.DummyValue, '_scope', _('Effective scope'));
 		o.rawhtml = true;
 		o.cfgvalue = function() {
-			return _('The policy applies to GUA and ULA address acquisition. RA multicast packets cannot be filtered per receiving MAC address, so this component filters the client-side ICMPv6 ND/DHCPv6 requests by source MAC.');
+			return _('ICMPv6 ND and DHCPv6 filters control address acquisition. GUA/ULA filters control traffic using those address ranges and cannot strip a single prefix option from multicast RA for one client.');
 		};
 
 		s = m.section(form.GridSection, 'device');

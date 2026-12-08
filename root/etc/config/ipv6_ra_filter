@@ -1,9 +1,11 @@
-config global
+config ipv6_ra_filter 'global'
 	option enabled '1'
-	option mode 'blacklist'
+	option whitelist_mode '0'
 	option lan_interface 'br-lan'
 	option block_icmpv6_nd '1'
 	option block_dhcpv6 '1'
+	option block_gua '1'
+	option block_ula '1'
 
 config device
 	option mac '00:11:22:33:44:55'
