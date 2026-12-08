@@ -30,7 +30,7 @@ return view.extend({
 
 		s = m.section(form.NamedSection, 'global', 'ipv6_ra_filter');
 		s.title = _('General Settings');
-		s.description = _('Rules are generated for fw4 and applied in the mangle_prerouting chain.');
+		s.description = _('Rules are generated for fw4 and applied in the raw_prerouting chain before other custom rules.');
 
 		o = s.option(form.Flag, 'enabled', _('Enable filter'));
 		o.default = '1';

@@ -15,8 +15,8 @@
   - ICMPv6 Neighbor Discovery 过滤（类型 133-143）
   - DHCPv6 请求过滤（UDP 547）
 - 规则由 init 脚本生成到：
-  `/usr/share/nftables.d/chain-pre/mangle_prerouting/50-ipv6-ra-filter.nft`
-- firewall4 自动加载该片段，放置于 `mangle_prerouting` 链首部
+  `/usr/share/nftables.d/chain-pre/raw_prerouting/50-ipv6-ra-filter.nft`
+- firewall4 自动加载该片段，放置于 `raw_prerouting` 链首部，先于 timecontrol 的 `chain-post/raw_prerouting/90-timecontrol.nft`
 - 不强制依赖 `odhcpd`；设备需已有 RA 服务，本组件负责按 MAC 过滤客户端的 IPv6 地址配置请求
 
 ## 构建 APK
