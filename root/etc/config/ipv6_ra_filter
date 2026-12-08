@@ -1,13 +1,18 @@
 config ipv6_ra_filter 'global'
 	option enabled '1'
-	option whitelist_mode '0'
+	option mode 'blacklist'
 	option lan_interface 'br-lan'
 	option block_icmpv6_nd '1'
 	option block_dhcpv6 '1'
 	option block_gua '1'
 	option block_ula '1'
 
-config device
+config blacklist
 	option mac '00:11:22:33:44:55'
-	option comment '示例设备（默认禁用）'
+	option comment '黑名单示例（默认禁用）'
+	option disabled '1'
+
+config whitelist
+	option mac '00:11:22:33:44:66'
+	option comment '白名单示例（默认禁用）'
 	option disabled '1'

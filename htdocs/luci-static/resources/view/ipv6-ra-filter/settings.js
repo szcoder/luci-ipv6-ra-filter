@@ -9,7 +9,21 @@ return view.extend({
 	},
 
 	render: function() {
-		let m, s, o;
+		let m, s, o, activeMode;
+
+		const addListOptions = function(section) {
+			let option;
+
+			option = section.option(form.Value, 'mac', _('MAC address'));
+			option.datatype = 'macaddr';
+			option.rmempty = false;
+
+			option = section.option(form.Value, 'comment', _('Comment'));
+
+			option = section.option(form.Flag, 'disabled', _('Disabled'));
+			option.default = '0';
+			option.rmempty = false;
+		};
 
 		m = new form.Map('ipv6_ra_filter', _('IPv6 RA Filter'),
 			_('Control which LAN clients may complete IPv6 address configuration through Router Advertisement.'));
@@ -22,9 +36,10 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = false;
 
-		o = s.option(form.Flag, 'whitelist_mode', _('Whitelist mode'));
-		o.description = _('Off = blacklist: listed MAC addresses are blocked. On = whitelist: only listed MAC addresses are allowed.');
-		o.default = '0';
+		o = s.option(form.ListValue, 'mode', _('Policy mode'));
+		o.value('blacklist', _('Blacklist - listed MAC addresses are blocked'));
+		o.value('whitelist', _('Whitelist - only listed MAC addresses are allowed'));
+		o.default = 'blacklist';
 		o.rmempty = false;
 
 		o = s.option(form.Value, 'lan_interface', _('LAN interface'));
@@ -59,25 +74,32 @@ return view.extend({
 		o = s.option(form.DummyValue, '_scope', _('Effective scope'));
 		o.rawhtml = true;
 		o.cfgvalue = function() {
-			return _('ICMPv6 ND and DHCPv6 filters control address acquisition. GUA/ULA filters control traffic using those address ranges and cannot strip a single prefix option from multicast RA for one client.');
+			return _('ICMPv6 ND and DHCPv6 filters control address acquisition. GUA/ULA filters control traffic using those address ranges. The active list follows Policy mode and is reloaded after Save & Apply.');
 		};
 
-		s = m.section(form.GridSection, 'device');
-		s.title = _('MAC Address List');
-		s.description = _('In blacklist mode denied clients are listed here. In whitelist mode allowed clients are listed here.');
+		activeMode = uci.get('ipv6_ra_filter', 'global', 'mode') || 'blacklist';
+
+		s = m.section(form.GridSection, 'blacklist');
+		s.title = _('Blacklist');
+		s.description = _('Denied clients in blacklist mode. This list is persisted independently from the whitelist.');
 		s.anonymous = true;
 		s.addable = true;
 		s.sortable = true;
+		s.filter = function() {
+			return activeMode === 'blacklist';
+		};
+		addListOptions(s);
 
-		o = s.option(form.Value, 'mac', _('MAC address'));
-		o.datatype = 'macaddr';
-		o.rmempty = false;
-
-		o = s.option(form.Value, 'comment', _('Comment'));
-
-		o = s.option(form.Flag, 'disabled', _('Disabled'));
-		o.default = '0';
-		o.rmempty = false;
+		s = m.section(form.GridSection, 'whitelist');
+		s.title = _('Whitelist');
+		s.description = _('Allowed clients in whitelist mode. An empty whitelist denies all matching clients.');
+		s.anonymous = true;
+		s.addable = true;
+		s.sortable = true;
+		s.filter = function() {
+			return activeMode === 'whitelist';
+		};
+		addListOptions(s);
 
 		return m.render();
 	}

@@ -5,9 +5,10 @@
 ## 功能
 
 - LuCI 页面：`Network > IPv6 RA Filter`
-- 黑白名单开关：
-  - 关闭：黑名单模式，列出的 MAC 地址被禁止完成 IPv6 地址配置
-  - 开启：白名单模式，仅列出的 MAC 地址允许完成 IPv6 地址配置；白名单为空时拒绝所有匹配客户端
+- 策略下拉框：
+  - 黑名单模式：只读取 `blacklist` 列表，列出的 MAC 地址被禁止完成 IPv6 地址配置
+  - 白名单模式：只读取 `whitelist` 列表，仅列出的 MAC 地址允许完成 IPv6 地址配置；白名单为空时拒绝所有匹配客户端
+- 黑名单与白名单分别持久化到 UCI，切换模式不会互相覆盖
 - 可按接口过滤，默认 `br-lan`
 - 可分别启用/禁用：
   - ICMPv6 Neighbor Discovery 过滤（类型 133-143）
@@ -60,16 +61,21 @@ UCI 配置文件：`/etc/config/ipv6_ra_filter`
 ```uci
 config ipv6_ra_filter 'global'
 	option enabled '1'
-	option whitelist_mode '0'
+	option mode 'blacklist'
 	option lan_interface 'br-lan'
 	option block_icmpv6_nd '1'
 	option block_dhcpv6 '1'
 	option block_gua '1'
 	option block_ula '1'
 
-config device
+config blacklist
 	option mac '00:11:22:33:44:55'
 	option comment 'denied client'
+	option disabled '0'
+
+config whitelist
+	option mac '00:11:22:33:44:66'
+	option comment 'allowed client'
 	option disabled '0'
 ```
 
@@ -85,7 +91,7 @@ config device
 
 RA 是发送到 `ff02::1` / `33:33:00:00:00:01` 的组播报文，IPv6 接收端使用链路本地地址，RA 以太网目的 MAC 不是客户端的 unicast MAC。因此防火墙无法按“接收设备的 MAC 地址”直接丢弃发往某个客户端的 RA。
 
-本组件采用可实施的按源 MAC 过滤方式：在 LAN 入口丢弃被拒绝客户端发出的 ICMPv6 ND 报文（含 Router Solicitation、Neighbor Solicitation/Advertisement 等）和 DHCPv6 请求，从而阻止其完成 SLAAC 或 DHCPv6 地址配置。
+本组件采用可实施的按源 MAC 过滤方式：在 LAN 入口丢弃被拒绝客户端发出的 ICMPv6 ND 报文（含 Router Solicitation、Neighbor Solicitation/Advertisement 等）和 DHCPv6 请求，从而阻止其完成 SLAAC 或 DHCPv6 地址配置。init 脚本根据 `mode` 只读取 `blacklist` 或 `whitelist` 列表；页面保存并应用后会重新载入页面，显示当前模式对应的列表。
 
 GUA/ULA 开关会额外生成 `ip6 saddr/daddr 2000::/3` 与 `ip6 saddr/daddr fc00::/7` 规则，用于限制被拒绝客户端使用对应地址段的 IPv6 流量。需要注意，防火墙无法从发往客户端的组播 RA 中按单个接收 MAC 剥离某个前缀选项，因此 GUA/ULA 开关不能单独决定“只禁止某一种前缀的 SLAAC 分配”；地址获取控制仍由 ICMPv6 ND 与 DHCPv6 开关承担。
 
