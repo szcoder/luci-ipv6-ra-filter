@@ -81,7 +81,7 @@ config whitelist
 ```sh
 /etc/init.d/ipv6-ra-filter restart
 /etc/init.d/ipv6-ra-filter check
-/etc/init.d/ipv6-ra-filter status
+/etc/init.d/ipv6-ra-filter show
 ```
 
 ## 实现说明
