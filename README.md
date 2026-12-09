@@ -6,15 +6,18 @@
 
 - LuCI 页面：`Network > IPv6 RA Filter`
 - 策略下拉框：
-  - 黑名单模式：只读取 `blacklist` 列表，名单内 MAC 按各自选项过滤
-  - 白名单模式：只读取 `whitelist` 列表，仅名单内 MAC 允许使用 IPv6；白名单为空时拒绝所有 IPv6
-- 每条 MAC 规则可单独选择：
+  - 黑名单模式：未列出的 MAC 放行全部 IPv6；列出的 MAC 按各自 `block_*` 选项过滤
+  - 白名单模式：未列出的 MAC 全部阻断；列出的 MAC 放行未被 `block_*` 选项阻断的 IPv6 流量
+- 黑名单每条 MAC 可单独选择：
   - `block_ipv6`：阻断全部 IPv6
+  - `block_icmpv6`：阻断 ICMPv6 ND（类型 133-143）
+  - `block_dhcpv6`：阻断 DHCPv6 请求（UDP 547）
+- 白名单每条 MAC 不需要 `allow_ipv6` 或 `block_ipv6`，只可单独选择：
   - `block_icmpv6`：阻断 ICMPv6 ND（类型 133-143）
   - `block_dhcpv6`：阻断 DHCPv6 请求（UDP 547）
 - 黑名单与白名单分别持久化到 UCI，切换模式不会互相覆盖
 - 可按接口过滤，默认 `br-lan`
-- 存在 `block_ipv6` 或 `block_icmpv6` 规则，或处于白名单模式时，阻断发往 `ff02::1` 的周期性组播 RA，仅保留 RS 触发的单播 RA
+- 白名单模式总是阻断发往 `ff02::1` 的周期性组播 RA；黑名单模式仅在存在任意 `block_icmpv6=1` 时阻断组播 RA
 - 规则由 init 脚本生成到：
   - `/usr/share/nftables.d/chain-pre/raw_prerouting/50-ipv6-ra-filter.nft`
   - `/usr/share/nftables.d/chain-pre/raw_output/50-ipv6-ra-filter-out.nft`
@@ -76,7 +79,6 @@ config blacklist
 config whitelist
 	option mac '00:11:22:33:44:66'
 	option comment 'allowed client'
-	option block_ipv6 '0'
 	option block_icmpv6 '0'
 	option block_dhcpv6 '0'
 	option disabled '0'
@@ -94,9 +96,9 @@ config whitelist
 
 RA 是发送到 `ff02::1` / `33:33:00:00:00:01` 的组播报文，IPv6 接收端使用链路本地地址，RA 以太网目的 MAC 不是客户端的 unicast MAC。因此防火墙无法按“接收设备的 MAC 地址”直接丢弃发往某个客户端的 RA。
 
-本组件按源 MAC 在 `raw_prerouting` 过滤当前模式名单中的客户端。每条 MAC 规则可独立选择 `block_ipv6`、`block_icmpv6`、`block_dhcpv6`，分别生成全部 IPv6、ICMPv6 ND（133-143）和 DHCPv6（UDP 547）丢弃规则。白名单模式下，未列出的 MAC 默认被丢弃全部 IPv6。
+本组件按源 MAC 在 `raw_prerouting` 过滤当前模式名单中的客户端。黑名单模式只生成丢弃规则：列出的 MAC 按 `block_ipv6`、`block_icmpv6`、`block_dhcpv6` 丢弃对应流量，未列出的 MAC 由链策略放行。白名单模式先丢弃列出 MAC 中被 `block_icmpv6` 或 `block_dhcpv6` 选中的类别，再放行所有列出的 MAC，最后统一丢弃其余 IPv6，因此未列出的 MAC 全部被阻断。
 
-当存在 `block_ipv6` 或 `block_icmpv6` 规则，或处于白名单模式时，组件会在 `raw_output` 丢弃发往 `ff02::1` 的周期性组播 RA，使客户端不能依赖组播 RA 获取地址，只能依靠 RS 触发的单播 RA。只有 `block_dhcpv6` 规则时不会阻断组播 RA，因此 SLAAC 仍可用。
+白名单模式总是在 `raw_output` 丢弃发往 `ff02::1` 的周期性组播 RA。黑名单模式仅在存在任意 `block_icmpv6=1` 时阻断组播 RA；若只有 `block_ipv6` 或 `block_dhcpv6`，不阻断组播 RA。
 
 策略按设备 MAC 生效，无法防止客户端伪造 MAC。
 

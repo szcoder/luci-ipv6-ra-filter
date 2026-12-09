@@ -11,7 +11,7 @@ return view.extend({
 	render: function() {
 		let m, s, o, activeMode;
 
-		const addListOptions = function(section, defaultBlockAll) {
+		const addListOptions = function(section, mode) {
 			let option;
 
 			option = section.option(form.Value, 'mac', _('MAC address'));
@@ -20,10 +20,12 @@ return view.extend({
 
 			option = section.option(form.Value, 'comment', _('Comment'));
 
-			option = section.option(form.Flag, 'block_ipv6', _('Block all IPv6'));
-			option.description = _('Drop all IPv6 traffic for this MAC address.');
-			option.default = defaultBlockAll;
-			option.rmempty = false;
+			if (mode === 'blacklist') {
+				option = section.option(form.Flag, 'block_ipv6', _('Block all IPv6'));
+				option.description = _('Drop all IPv6 traffic for this MAC address.');
+				option.default = '1';
+				option.rmempty = false;
+			}
 
 			option = section.option(form.Flag, 'block_icmpv6', _('Block ICMPv6 ND'));
 			option.description = _('Drop ICMPv6 types 133-143 for this MAC address.');
@@ -52,8 +54,8 @@ return view.extend({
 		o.rmempty = false;
 
 		o = s.option(form.ListValue, 'mode', _('Policy mode'));
-		o.value('blacklist', _('Blacklist - listed MAC addresses are denied'));
-		o.value('whitelist', _('Whitelist - only listed MAC addresses are allowed'));
+		o.value('blacklist', _('Blacklist - listed MAC addresses are filtered, others pass'));
+		o.value('whitelist', _('Whitelist - listed MAC addresses are allowed, others are denied'));
 		o.default = 'blacklist';
 		o.rmempty = false;
 
@@ -69,14 +71,14 @@ return view.extend({
 		o = s.option(form.DummyValue, '_scope', _('Effective scope'));
 		o.rawhtml = true;
 		o.cfgvalue = function() {
-			return _('Each MAC entry can block all IPv6, ICMPv6 ND, DHCPv6, or any combination. Multicast RA is suppressed when full IPv6 or ICMPv6 blocking is active; allowed clients obtain IPv6 through solicited unicast RA.');
+			return _('Blacklist: unlisted MACs pass all IPv6; listed MACs are filtered by their Block options. Whitelist: unlisted MACs are denied; listed MACs pass except for their Block options. Multicast RA is always suppressed in whitelist mode, and in blacklist mode only when any Block ICMPv6 ND is active.');
 		};
 
 		activeMode = uci.get('ipv6_ra_filter', 'global', 'mode') || 'blacklist';
 
 		s = m.section(form.GridSection, 'blacklist');
 		s.title = _('Blacklist');
-		s.description = _('Listed MAC addresses are filtered according to the per-entry options. This list is persisted independently from the whitelist.');
+		s.description = _('Unlisted MAC addresses pass all IPv6. Listed MAC addresses are filtered according to their Block options.');
 		s.anonymous = true;
 		s.addremove = true;
 		s.addbtntitle = _('Add MAC address');
@@ -84,11 +86,11 @@ return view.extend({
 		s.filter = function() {
 			return activeMode === 'blacklist';
 		};
-		addListOptions(s, '1');
+		addListOptions(s, 'blacklist');
 
 		s = m.section(form.GridSection, 'whitelist');
 		s.title = _('Whitelist');
-		s.description = _('Only listed MAC addresses are allowed. Per-entry options still block selected IPv6 categories for a listed MAC. An empty whitelist denies all IPv6.');
+		s.description = _('Unlisted MAC addresses are denied. Listed MAC addresses pass all IPv6 except categories selected in their Block options.');
 		s.anonymous = true;
 		s.addremove = true;
 		s.addbtntitle = _('Add MAC address');
@@ -96,7 +98,7 @@ return view.extend({
 		s.filter = function() {
 			return activeMode === 'whitelist';
 		};
-		addListOptions(s, '0');
+		addListOptions(s, 'whitelist');
 
 		return m.render();
 	}

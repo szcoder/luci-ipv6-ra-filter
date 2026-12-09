@@ -14,7 +14,6 @@ config blacklist
 config whitelist
 	option mac '00:11:22:33:44:66'
 	option comment '白名单示例（默认禁用）'
-	option block_ipv6 '0'
 	option block_icmpv6 '0'
 	option block_dhcpv6 '0'
 	option disabled '1'

@@ -18,11 +18,10 @@ MAC_LIST=""
 ALL_MAC_LIST=""
 ICMP_MAC_LIST=""
 DHCP_MAC_LIST=""
-ALLOW_MAC_LIST=""
 LAN="br-lan"
 MODE="blacklist"
 ENABLED=1
-FILTER_ACTIVE=0
+RA_DROP_ACTIVE=0
 
 append_unique() {
 	local var="$1"
@@ -48,16 +47,20 @@ collect_device() {
 	case "$mac" in
 		[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f])
 			append_unique MAC_LIST "$mac"
-			config_get_bool block_all "$cfg" block_ipv6 0
 			config_get_bool block_icmp "$cfg" block_icmpv6 0
 			config_get_bool block_dhcp "$cfg" block_dhcpv6 0
 
-			if [ "$block_all" -eq 1 ]; then
-				append_unique ALL_MAC_LIST "$mac"
-			else
-				append_unique ALLOW_MAC_LIST "$mac"
+			if [ "$MODE" = "whitelist" ]; then
 				[ "$block_icmp" -eq 1 ] && append_unique ICMP_MAC_LIST "$mac"
 				[ "$block_dhcp" -eq 1 ] && append_unique DHCP_MAC_LIST "$mac"
+			else
+				config_get_bool block_all "$cfg" block_ipv6 0
+				if [ "$block_all" -eq 1 ]; then
+					append_unique ALL_MAC_LIST "$mac"
+				else
+					[ "$block_icmp" -eq 1 ] && append_unique ICMP_MAC_LIST "$mac"
+					[ "$block_dhcp" -eq 1 ] && append_unique DHCP_MAC_LIST "$mac"
+				fi
 			fi
 			;;
 	esac
@@ -154,6 +157,25 @@ build_mac_set() {
 	printf '%s' "$set"
 }
 
+write_verdict_rule() {
+	local match="$1"
+	local verdict="$2"
+	local comment="$3"
+	local expression="$4"
+
+	if [ -n "$match" ]; then
+		printf '\tiifname "%s" %s %s counter %s comment "%s"\n' \
+			"$LAN" "$match" "$expression" "$verdict" "$comment" >> "$TMP"
+	else
+		printf '\tiifname "%s" %s counter %s comment "%s"\n' \
+			"$LAN" "$expression" "$verdict" "$comment" >> "$TMP"
+	fi
+}
+
+write_rule() {
+	write_verdict_rule "$1" drop "$2" "$3"
+}
+
 write_mac_rule() {
 	local list="$1"
 	local comment="$2"
@@ -165,28 +187,24 @@ write_mac_rule() {
 	write_rule "ether saddr $set" "$comment" "$expression"
 }
 
-write_rule() {
-	local match="$1"
+write_mac_accept_rule() {
+	local list="$1"
 	local comment="$2"
 	local expression="$3"
+	local set
 
-	if [ -n "$match" ]; then
-		printf '\tiifname "%s" %s %s counter drop comment "%s"\n' \
-			"$LAN" "$match" "$expression" "$comment" >> "$TMP"
-	else
-		printf '\tiifname "%s" %s counter drop comment "%s"\n' \
-			"$LAN" "$expression" "$comment" >> "$TMP"
-	fi
+	set=$(build_mac_set "$list")
+	[ -n "$set" ] || return 0
+	write_verdict_rule "ether saddr $set" accept "$comment" "$expression"
 }
 
 generate_fragment() {
-	local tmp tmp_out match allow_set list_type
+	local tmp tmp_out list_type
 
 	MAC_LIST=""
 	ALL_MAC_LIST=""
 	ICMP_MAC_LIST=""
 	DHCP_MAC_LIST=""
-	ALLOW_MAC_LIST=""
 	load_config
 
 	if [ "$MODE" = "whitelist" ]; then
@@ -197,10 +215,12 @@ generate_fragment() {
 
 	config_foreach collect_device "$list_type"
 
-	FILTER_ACTIVE=0
+	RA_DROP_ACTIVE=0
 	if [ "$ENABLED" -eq 1 ]; then
-		if [ "$MODE" = "whitelist" ] || [ -n "$ALL_MAC_LIST" ] || [ -n "$ICMP_MAC_LIST" ]; then
-			FILTER_ACTIVE=1
+		if [ "$MODE" = "whitelist" ]; then
+			RA_DROP_ACTIVE=1
+		elif [ -n "$ICMP_MAC_LIST" ]; then
+			RA_DROP_ACTIVE=1
 		fi
 	fi
 
@@ -232,21 +252,14 @@ generate_fragment() {
 					"meta nfproto ipv6 udp dport 547"
 			fi
 		else
-			allow_set=$(build_mac_set "$ALLOW_MAC_LIST")
-
-			if [ -n "$allow_set" ]; then
-				match="ether saddr != $allow_set"
-			else
-				match=""
-				echo "# Fail-closed: whitelist is empty, all IPv6 packets are dropped."
-			fi
-
-			write_rule "$match" "ipv6-ra-filter: block IPv6 (not allowed)" \
-				"meta nfproto ipv6"
 			write_mac_rule "$ICMP_MAC_LIST" "ipv6-ra-filter: block ICMPv6 ND" \
 				"icmpv6 type { 133-143 }"
 			write_mac_rule "$DHCP_MAC_LIST" "ipv6-ra-filter: block DHCPv6" \
 				"meta nfproto ipv6 udp dport 547"
+			write_mac_accept_rule "$MAC_LIST" "ipv6-ra-filter: allow IPv6" \
+				"meta nfproto ipv6"
+			write_rule "" "ipv6-ra-filter: block IPv6 (not listed)" \
+				"meta nfproto ipv6"
 		fi
 	} > "$tmp" || {
 		rm -f "$tmp" "$tmp_out"
@@ -259,7 +272,7 @@ generate_fragment() {
 		echo "# Position: fw4 chain-prepend / raw_output."
 		echo
 
-		if [ "$FILTER_ACTIVE" -eq 1 ]; then
+		if [ "$RA_DROP_ACTIVE" -eq 1 ]; then
 			printf '\toifname "%s" ip6 daddr ff02::1 icmpv6 type nd-router-advert counter drop comment "ipv6-ra-filter: block multicast RA"\n' "$LAN"
 		else
 			echo "# Multicast RA blocking is inactive."
