@@ -11,7 +11,7 @@ return view.extend({
 	render: function() {
 		let m, s, o, activeMode;
 
-		const addListOptions = function(section) {
+		const addListOptions = function(section, defaultBlockAll) {
 			let option;
 
 			option = section.option(form.Value, 'mac', _('MAC address'));
@@ -19,6 +19,21 @@ return view.extend({
 			option.rmempty = false;
 
 			option = section.option(form.Value, 'comment', _('Comment'));
+
+			option = section.option(form.Flag, 'block_ipv6', _('Block all IPv6'));
+			option.description = _('Drop all IPv6 traffic for this MAC address.');
+			option.default = defaultBlockAll;
+			option.rmempty = false;
+
+			option = section.option(form.Flag, 'block_icmpv6', _('Block ICMPv6 ND'));
+			option.description = _('Drop ICMPv6 types 133-143 for this MAC address.');
+			option.default = '0';
+			option.rmempty = false;
+
+			option = section.option(form.Flag, 'block_dhcpv6', _('Block DHCPv6'));
+			option.description = _('Drop DHCPv6 requests to UDP port 547 for this MAC address.');
+			option.default = '0';
+			option.rmempty = false;
 
 			option = section.option(form.Flag, 'disabled', _('Disabled'));
 			option.default = '0';
@@ -51,27 +66,17 @@ return view.extend({
 			return true;
 		};
 
-		o = s.option(form.Flag, 'block_icmpv6_nd', _('Filter ICMPv6 Neighbor Discovery'));
-		o.description = _('Drop ICMPv6 types 133-143 from denied clients, including Router Solicitation and Neighbor Discovery.');
-		o.default = '1';
-		o.rmempty = false;
-
-		o = s.option(form.Flag, 'block_dhcpv6', _('Filter DHCPv6 requests'));
-		o.description = _('Drop DHCPv6 requests to UDP port 547 from denied clients.');
-		o.default = '1';
-		o.rmempty = false;
-
 		o = s.option(form.DummyValue, '_scope', _('Effective scope'));
 		o.rawhtml = true;
 		o.cfgvalue = function() {
-			return _('A blocked MAC cannot obtain any RA/SLAAC IPv6 address. GUA and ULA cannot be separated by firewall because RA is multicast and Router Solicitation carries no prefix class.');
+			return _('Each MAC entry can block all IPv6, ICMPv6 ND, DHCPv6, or any combination. Multicast RA is suppressed when full IPv6 or ICMPv6 blocking is active; allowed clients obtain IPv6 through solicited unicast RA.');
 		};
 
 		activeMode = uci.get('ipv6_ra_filter', 'global', 'mode') || 'blacklist';
 
 		s = m.section(form.GridSection, 'blacklist');
 		s.title = _('Blacklist');
-		s.description = _('Listed MAC addresses are denied. This list is persisted independently from the whitelist.');
+		s.description = _('Listed MAC addresses are filtered according to the per-entry options. This list is persisted independently from the whitelist.');
 		s.anonymous = true;
 		s.addremove = true;
 		s.addbtntitle = _('Add MAC address');
@@ -79,11 +84,11 @@ return view.extend({
 		s.filter = function() {
 			return activeMode === 'blacklist';
 		};
-		addListOptions(s);
+		addListOptions(s, '1');
 
 		s = m.section(form.GridSection, 'whitelist');
 		s.title = _('Whitelist');
-		s.description = _('Only listed MAC addresses are allowed. An empty whitelist denies all matching clients.');
+		s.description = _('Only listed MAC addresses are allowed. Per-entry options still block selected IPv6 categories for a listed MAC. An empty whitelist denies all IPv6.');
 		s.anonymous = true;
 		s.addremove = true;
 		s.addbtntitle = _('Add MAC address');
@@ -91,7 +96,7 @@ return view.extend({
 		s.filter = function() {
 			return activeMode === 'whitelist';
 		};
-		addListOptions(s);
+		addListOptions(s, '0');
 
 		return m.render();
 	}
