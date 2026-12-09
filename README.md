@@ -14,9 +14,11 @@
 - 可分别启用/禁用用于阻断地址获取的手段：
   - ICMPv6 Neighbor Discovery 过滤（类型 133-143）
   - DHCPv6 请求过滤（UDP 547）
+- 过滤生效时，阻断发往 `ff02::1` 的周期性组播 RA，仅保留 RS 触发的单播 RA
 - 规则由 init 脚本生成到：
-  `/usr/share/nftables.d/chain-pre/raw_prerouting/50-ipv6-ra-filter.nft`
-- firewall4 自动加载该片段，放置于 `raw_prerouting` 链首部，先于 timecontrol 的 `chain-post/raw_prerouting/90-timecontrol.nft`
+  - `/usr/share/nftables.d/chain-pre/raw_prerouting/50-ipv6-ra-filter.nft`
+  - `/usr/share/nftables.d/chain-pre/raw_output/50-ipv6-ra-filter-out.nft`
+- firewall4 自动加载这些片段，分别放置于 `raw_prerouting` 与 `raw_output` 链首部；前者先于 timecontrol 的 `chain-post/raw_prerouting/90-timecontrol.nft`
 - 不强制依赖 `odhcpd`；设备需已有 RA 服务，本组件负责按 MAC 过滤客户端的 IPv6 地址配置请求
 
 ## 构建 APK
@@ -88,8 +90,8 @@ config whitelist
 
 RA 是发送到 `ff02::1` / `33:33:00:00:00:01` 的组播报文，IPv6 接收端使用链路本地地址，RA 以太网目的 MAC 不是客户端的 unicast MAC。因此防火墙无法按“接收设备的 MAC 地址”直接丢弃发往某个客户端的 RA。
 
-本组件采用可实施的按源 MAC 过滤方式：在 LAN 入口丢弃被拒绝客户端发出的 ICMPv6 ND 报文（含 Router Solicitation、Neighbor Solicitation/Advertisement 等）和 DHCPv6 请求，从而阻止其完成 SLAAC 或 DHCPv6 地址配置。init 脚本根据 `mode` 只读取 `blacklist` 或 `whitelist` 列表；页面保存并应用后会重新载入页面，显示当前模式对应的列表。
+本组件采用可实施的按源 MAC 过滤方式：在 LAN 入口丢弃被拒绝客户端发出的 ICMPv6 ND 报文（含 Router Solicitation、Neighbor Solicitation/Advertisement 等）和 DHCPv6 请求。过滤生效时，同时在 `raw_output` 丢弃发往 `ff02::1` 的 RA，使客户端不能依赖周期性组播 RA 获取地址，只能依靠 RS 触发的单播 RA。被拒绝客户端的 RS 已被丢弃，因此无法获得 RA/SLAAC 地址。init 脚本根据 `mode` 只读取 `blacklist` 或 `whitelist` 列表；页面保存并应用后会重新载入页面，显示当前模式对应的列表。
 
 当前模式的名单成员决定该 MAC 是否进入拒绝集合。防火墙无法从发往客户端的组播 RA 中按单个接收 MAC 剥离某个前缀选项，RS 中也不携带 GUA/ULA 前缀类别，因此组件只能阻止该 MAC 获得全部 RA/SLAAC 地址，不能单独区分 GUA 或 ULA。
 
-若客户端完全忽略周期性 RA 并自行静态配置 IPv6 地址，静态地址仍会存在；严格隔离建议结合按端口 VLAN、客户端系统关闭 IPv6 RA 接受，或 802.1X/MAC 认证等方式。
+若客户端自行静态配置 IPv6 地址，静态地址仍会存在；严格隔离建议结合按端口 VLAN、客户端系统关闭 IPv6 RA 接受，或 802.1X/MAC 认证等方式。
