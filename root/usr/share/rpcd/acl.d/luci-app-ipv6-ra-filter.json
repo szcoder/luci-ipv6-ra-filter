@@ -2,7 +2,14 @@
 	"luci-app-ipv6-ra-filter": {
 		"description": "Grant access to IPv6 RA filter configuration",
 		"read": {
-			"uci": [ "ipv6_ra_filter" ]
+			"ubus": {
+				"file": [ "read", "exec" ]
+			},
+			"file": {
+				"/sbin/ip": [ "exec" ],
+				"/tmp/dhcp.leases": [ "read" ]
+			},
+			"uci": [ "ipv6_ra_filter", "dhcp" ]
 		},
 		"write": {
 			"uci": [ "ipv6_ra_filter" ]

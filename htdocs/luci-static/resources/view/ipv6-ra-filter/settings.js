@@ -2,61 +2,168 @@
 'require view';
 'require form';
 'require uci';
+'require fs';
+
+function normalizeMac(value) {
+	if (!value || typeof value !== 'string')
+		return '';
+
+	value = value.trim().toLowerCase();
+	return /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(value) ? value : '';
+}
+
+function normalizeList(value) {
+	if (value == null)
+		return [];
+	if (Array.isArray(value))
+		return value;
+	return String(value).trim().length ? [ String(value).trim() ] : [];
+}
+
+function isLinkLocal(value) {
+	return /^fe[89ab][0-9a-f]:/i.test(value || '');
+}
+
+function parseLeases(text) {
+	let result = {};
+
+	String(text || '').split(/\n/).forEach(function(line) {
+		let fields = line.trim().split(/\s+/);
+		if (fields.length < 4)
+			return;
+
+		let mac = normalizeMac(fields[1]);
+		let name = fields[3];
+
+		if (!mac || !name || name === '*')
+			return;
+
+		result[mac] = name;
+	});
+
+	return result;
+}
+
+function parseNeighbors(text, names) {
+	let result = {};
+
+	String(text || '').split(/\n/).forEach(function(line) {
+		let fields = line.trim().split(/\s+/);
+		let addr = fields[0];
+		let mac = '';
+		let name = '';
+
+		if (!isLinkLocal(addr))
+			return;
+
+		for (let i = 0; i < fields.length; i++) {
+			if (fields[i] === 'lladdr') {
+				mac = normalizeMac(fields[i + 1]);
+				break;
+			}
+		}
+
+		addr = addr.toLowerCase();
+		name = names[mac] || '';
+
+		result[addr] = {
+			addr: addr,
+			mac: mac,
+			name: name
+		};
+	});
+
+	return result;
+}
+
+function addStaticNames(names) {
+	uci.sections('dhcp', 'host').forEach(function(section) {
+		let name = uci.get('dhcp', section, 'name') || section;
+		let macs = normalizeList(uci.get('dhcp', section, 'mac'));
+
+		macs.forEach(function(mac) {
+			mac = normalizeMac(mac);
+			if (mac && !names[mac])
+				names[mac] = name;
+		});
+	});
+}
+
+function addSavedClients(devices, key) {
+	normalizeList(uci.get('ipv6_ra_filter', 'global', key)).forEach(function(addr) {
+		addr = String(addr).toLowerCase();
+		if (!isLinkLocal(addr) || devices[addr])
+			return;
+
+		devices[addr] = {
+			addr: addr,
+			mac: '',
+			name: ''
+		};
+	});
+}
+
+function deviceLabel(device) {
+	let parts = [ device.addr ];
+
+	if (device.mac)
+		parts.push(device.mac);
+	parts.push(device.name || _('unknown device'));
+
+	return parts.join(' — ');
+}
+
+function sortedDevices(devices) {
+	return Object.keys(devices).map(function(addr) {
+		return devices[addr];
+	}).sort(function(a, b) {
+		let an = (a.name || '').toLowerCase();
+		let bn = (b.name || '').toLowerCase();
+		if (an !== bn)
+			return an < bn ? -1 : 1;
+		return a.addr < b.addr ? -1 : a.addr > b.addr ? 1 : 0;
+	});
+}
 
 return view.extend({
 	load: function() {
-		return uci.load('ipv6_ra_filter');
+		return uci.load('ipv6_ra_filter').then(function() {
+			let lan = uci.get('ipv6_ra_filter', 'global', 'lan_interface') || 'br-lan';
+
+			return Promise.all([
+				uci.load('dhcp'),
+				fs.exec('/sbin/ip', [ '-6', 'neigh', 'show', 'dev', lan ]).catch(function() {
+					return { stdout: '' };
+				}),
+				fs.read('/tmp/dhcp.leases').catch(function() {
+					return '';
+				})
+			]);
+		}).then(function(results) {
+			let names = parseLeases(results[2]);
+			addStaticNames(names);
+
+			let devices = parseNeighbors(results[1].stdout || '', names);
+			addSavedClients(devices, 'gua_client');
+			addSavedClients(devices, 'ula_client');
+
+			this.devices = sortedDevices(devices);
+			return this.devices;
+		}.bind(this));
 	},
 
 	render: function() {
-		let m, s, o, activeMode;
-
-		const addListOptions = function(section, mode) {
-			let option;
-
-			option = section.option(form.Value, 'mac', _('MAC address'));
-			option.datatype = 'macaddr';
-			option.rmempty = false;
-
-			option = section.option(form.Value, 'comment', _('Comment'));
-
-			if (mode === 'blacklist') {
-				option = section.option(form.Flag, 'block_ipv6', _('Block all IPv6'));
-				option.description = _('Drop all IPv6 traffic for this MAC address.');
-				option.default = '1';
-				option.rmempty = false;
-			}
-
-			option = section.option(form.Flag, 'block_icmpv6', _('Block ICMPv6 ND'));
-			option.description = _('Drop ICMPv6 types 133-143 for this MAC address.');
-			option.default = '0';
-			option.rmempty = false;
-
-			option = section.option(form.Flag, 'block_dhcpv6', _('Block DHCPv6'));
-			option.description = _('Drop DHCPv6 requests to UDP port 547 for this MAC address.');
-			option.default = '0';
-			option.rmempty = false;
-
-			option = section.option(form.Flag, 'disabled', _('Disabled'));
-			option.default = '0';
-			option.rmempty = false;
-		};
+		let m, s, o;
 
 		m = new form.Map('ipv6_ra_filter', _('IPv6 RA Filter'),
-			_('Control which LAN clients may complete IPv6 address configuration through Router Advertisement.'));
+			_('Control which LAN clients receive GUA or ULA Router Advertisement through radvd.'));
 
 		s = m.section(form.NamedSection, 'global', 'ipv6_ra_filter');
 		s.title = _('General Settings');
-		s.description = _('Rules are generated for fw4 and applied in the raw_prerouting chain before other custom rules.');
+		s.description = _('Two radvd instances are created: one advertises only the GUA prefix, one advertises only the ULA prefix.');
 
 		o = s.option(form.Flag, 'enabled', _('Enable filter'));
 		o.default = '1';
-		o.rmempty = false;
-
-		o = s.option(form.ListValue, 'mode', _('Policy mode'));
-		o.value('blacklist', _('Blacklist - listed MAC addresses are filtered, others pass'));
-		o.value('whitelist', _('Whitelist - listed MAC addresses are allowed, others are denied'));
-		o.default = 'blacklist';
 		o.rmempty = false;
 
 		o = s.option(form.Value, 'lan_interface', _('LAN interface'));
@@ -68,37 +175,33 @@ return view.extend({
 			return true;
 		};
 
+		o = s.option(form.DummyValue, '_device_count', _('Discovered clients'));
+		o.cfgvalue = function() {
+			return _('Discovered link-local addresses: %s').replace('%s', this.devices.length);
+		}.bind(this);
+
+		let addClientOption = function(option, title, description) {
+			let field = s.option(form.MultiValue, option, title);
+			field.description = description;
+			field.rmempty = true;
+			field.optional = true;
+
+			this.devices.forEach(function(device) {
+				field.value(device.addr, deviceLabel(device));
+			});
+		}.bind(this);
+
+		addClientOption('gua_client', _('Clients receiving GUA RA'),
+			_('Selected link-local addresses are added to the GUA radvd instance clients list.'));
+
+		addClientOption('ula_client', _('Clients receiving ULA RA'),
+			_('Selected link-local addresses are added to the ULA radvd instance clients list.'));
+
 		o = s.option(form.DummyValue, '_scope', _('Effective scope'));
 		o.rawhtml = true;
 		o.cfgvalue = function() {
-			return _('Blacklist: unlisted MACs pass all IPv6; listed MACs are filtered by their Block options. Whitelist: unlisted MACs are denied; listed MACs pass except for their Block options. Multicast RA is always suppressed in whitelist mode, and in blacklist mode only when any Block ICMPv6 ND is active.');
+			return _('radvd sends unicast RA only to selected clients. The GUA instance advertises only the GUA prefix and the ULA instance advertises only the ULA prefix.');
 		};
-
-		activeMode = uci.get('ipv6_ra_filter', 'global', 'mode') || 'blacklist';
-
-		s = m.section(form.GridSection, 'blacklist');
-		s.title = _('Blacklist');
-		s.description = _('Unlisted MAC addresses pass all IPv6. Listed MAC addresses are filtered according to their Block options.');
-		s.anonymous = true;
-		s.addremove = true;
-		s.addbtntitle = _('Add MAC address');
-		s.sortable = true;
-		s.filter = function() {
-			return activeMode === 'blacklist';
-		};
-		addListOptions(s, 'blacklist');
-
-		s = m.section(form.GridSection, 'whitelist');
-		s.title = _('Whitelist');
-		s.description = _('Unlisted MAC addresses are denied. Listed MAC addresses pass all IPv6 except categories selected in their Block options.');
-		s.anonymous = true;
-		s.addremove = true;
-		s.addbtntitle = _('Add MAC address');
-		s.sortable = true;
-		s.filter = function() {
-			return activeMode === 'whitelist';
-		};
-		addListOptions(s, 'whitelist');
 
 		return m.render();
 	}

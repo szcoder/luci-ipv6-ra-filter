@@ -1,0 +1,15 @@
+#!/bin/sh
+
+case "$ACTION" in
+	ifup|ifupdate) ;;
+	*) exit 0 ;;
+esac
+
+LAN_DEV=$(uci -q get ipv6_ra_filter.global.lan_interface 2>/dev/null)
+[ -n "$LAN_DEV" ] || LAN_DEV="br-lan"
+
+[ "$INTERFACE" = "lan" ] || [ "$DEVICE" = "$LAN_DEV" ] || exit 0
+
+[ -x /etc/init.d/ipv6-ra-filter ] || exit 0
+/etc/init.d/ipv6-ra-filter refresh >/dev/null 2>&1
+exit 0

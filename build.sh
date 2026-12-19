@@ -16,8 +16,8 @@ ARCH="noarch"
 OUTPUT_NAME="${PKG_NAME}-${APK_VERSION}_all.apk"
 
 MAINTAINER="OpenWrt Community"
-DESCRIPTION="LuCI support for IPv6 RA filtering by client MAC address"
-DEPENDS="libc firewall4 luci-base rpcd"
+DESCRIPTION="LuCI support for IPv6 RA filtering by client link-local address"
+DEPENDS="libc radvd luci-base rpcd"
 URL="https://github.com/szcoder/luci-ipv6-ra-filter"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -94,6 +94,8 @@ cp -r "$SCRIPT_DIR/htdocs/luci-static/." "$ROOTFS/www/luci-static/"
 find "$ROOTFS" -type d -exec chmod 755 {} +
 find "$ROOTFS" -type f -exec chmod 644 {} +
 chmod 755 "$ROOTFS/etc/init.d/ipv6-ra-filter"
+chmod 755 "$ROOTFS/etc/init.d/ipv6-ra-filter-watch"
+chmod 755 "$ROOTFS/etc/hotplug.d/iface/90-ipv6-ra-filter"
 chmod 600 "$ROOTFS/etc/config/ipv6_ra_filter"
 
 # ---- OpenWrt APK 包元数据 ---------------------------------------------------
@@ -116,9 +118,13 @@ cat > "$SCRIPTS/post-install" <<'EOF'
 #!/bin/sh
 INSTROOT="${IPKG_INSTROOT:-/}"
 chmod 755 "${INSTROOT}/etc/init.d/ipv6-ra-filter" 2>/dev/null
+chmod 755 "${INSTROOT}/etc/init.d/ipv6-ra-filter-watch" 2>/dev/null
+chmod 755 "${INSTROOT}/etc/hotplug.d/iface/90-ipv6-ra-filter" 2>/dev/null
 [ -n "${IPKG_INSTROOT}" ] && exit 0
 /etc/init.d/ipv6-ra-filter enable 2>/dev/null
 /etc/init.d/ipv6-ra-filter start 2>/dev/null
+/etc/init.d/ipv6-ra-filter-watch enable 2>/dev/null
+/etc/init.d/ipv6-ra-filter-watch start 2>/dev/null
 /etc/init.d/rpcd reload 2>/dev/null
 rm -rf /tmp/luci-indexcache /tmp/luci-modulecache 2>/dev/null
 exit 0
@@ -128,6 +134,8 @@ cp "$SCRIPTS/post-install" "$SCRIPTS/post-upgrade"
 cat > "$SCRIPTS/pre-deinstall" <<'EOF'
 #!/bin/sh
 [ -n "${IPKG_INSTROOT}" ] && exit 0
+/etc/init.d/ipv6-ra-filter-watch stop 2>/dev/null
+/etc/init.d/ipv6-ra-filter-watch disable 2>/dev/null
 /etc/init.d/ipv6-ra-filter stop 2>/dev/null
 /etc/init.d/ipv6-ra-filter disable 2>/dev/null
 exit 0
