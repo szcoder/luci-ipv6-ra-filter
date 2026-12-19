@@ -154,8 +154,7 @@ write_radvd_config() {
 		else
 			printf 'interface %s {\n' "$LAN"
 			printf '\tAdvSendAdvert on;\n'
-			printf '\tAdvRASolicitedUnicast on;\n'
-			printf '\tAdvDefaultLifetime 9000;\n\n'
+			printf '\tAdvRASolicitedUnicast on;\n\n'
 			printf '\tclients {\n'
 			for addr in $clients; do
 				printf '\t\t%s;\n' "$addr"
@@ -165,8 +164,6 @@ write_radvd_config() {
 			printf '\tprefix %s {\n' "$prefix"
 			printf '\t\tAdvOnLink on;\n'
 			printf '\t\tAdvAutonomous on;\n'
-			printf '\t\tAdvValidLifetime infinity;\n'
-			printf '\t\tAdvPreferredLifetime infinity;\n'
 			printf '\t};\n'
 			printf '};\n'
 		fi

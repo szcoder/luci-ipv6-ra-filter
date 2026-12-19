@@ -16,7 +16,7 @@
 - GUA 实例只发布接口上的 GUA 前缀
 - ULA 实例只发布接口上的 ULA 前缀
 - `radvd` 只向 `clients` 中的地址发送单播 RA，不向 `ff02::1` 发送组播 RA
-- `AdvValidLifetime` 与 `AdvPreferredLifetime` 设为 `infinity`，避免地址到期消失
+- 默认路由寿命、地址有效/首选寿命使用 radvd 默认值
 - 组件不修改 dnsmasq 配置，前提是 dnsmasq 的 RA 与 DHCPv6 已禁用
 - LAN 接口 `ifup` / `ifupdate` 时通过 hotplug 立即检查前缀变化
 - 独立的 watch 服务每 30 秒检查一次前缀，作为周期兜底
@@ -114,7 +114,6 @@ GUA 实例从 LAN 接口的全局单播地址中读取 GUA 前缀；ULA 实例�
 interface br-lan {
 	AdvSendAdvert on;
 	AdvRASolicitedUnicast on;
-	AdvDefaultLifetime 9000;
 
 	clients {
 		fe80::...;
@@ -123,11 +122,15 @@ interface br-lan {
 	prefix <GUA 或 ULA 前缀> {
 		AdvOnLink on;
 		AdvAutonomous on;
-		AdvValidLifetime infinity;
-		AdvPreferredLifetime infinity;
 	};
 };
 ```
+
+未显式设置 `AdvDefaultLifetime`、`AdvValidLifetime`、`AdvPreferredLifetime`，使用 radvd 默认值：
+
+- `AdvDefaultLifetime`：`3 * MaxRtrAdvInterval`，默认 1800 秒
+- `AdvValidLifetime`：86400 秒
+- `AdvPreferredLifetime`：14400 秒
 
 `clients` 列表会让 radvd：
 
