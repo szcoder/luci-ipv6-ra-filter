@@ -46,6 +46,27 @@ luci-app-ipv6-ra-filter-1.0.0-r1_all.apk
 
 - `radvd`
 
+OpenWrt 25.12 官方 packages 源只提供 `uradvd`，不提供 `radvd`。x86_64 可先运行：
+
+```sh
+./build-radvd-x86_64.sh
+```
+
+生成：
+
+```text
+radvd-2.20-r1_x86_64.apk
+```
+
+然后在路由器上按顺序安装：
+
+```sh
+apk add --allow-untrusted ./radvd-2.20-r1_x86_64.apk
+apk add --allow-untrusted ./luci-app-ipv6-ra-filter-1.0.0-r1_all.apk
+```
+
+该脚本从 Alpine 3.22 的 musl x86_64 radvd 包提取二进制并重新封装；非 x86_64 架构需要自行使用 OpenWrt SDK 构建 radvd。
+
 组件不依赖 firewall4，也不生成 nftables fragment。
 
 ## 配置
@@ -90,10 +111,10 @@ GUA 实例从 LAN 接口的全局单播地址中读取 GUA 前缀；ULA 实例�
 每个实例使用 `clients` 列表：
 
 ```text
-interface "br-lan" {
+interface br-lan {
 	AdvSendAdvert on;
 	AdvRASolicitedUnicast on;
-	AdvDefaultLifetime 65535;
+	AdvDefaultLifetime 9000;
 
 	clients {
 		fe80::...;

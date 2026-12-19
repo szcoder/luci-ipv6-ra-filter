@@ -10,6 +10,8 @@ GUA_CONFIG=/etc/radvd-gua.conf
 ULA_CONFIG=/etc/radvd-ula.conf
 GUA_BACKUP="${GUA_CONFIG}.ipv6-ra-filter.bak"
 ULA_BACKUP="${ULA_CONFIG}.ipv6-ra-filter.bak"
+GUA_PIDFILE=/var/run/ipv6-ra-filter-gua.pid
+ULA_PIDFILE=/var/run/ipv6-ra-filter-ula.pid
 PREFIX_STATE=/var/run/ipv6-ra-filter.prefixes
 ACTIVE_FLAG=/var/run/ipv6-ra-filter.active
 LOCK_DIR=/var/run/ipv6-ra-filter.lock
@@ -146,14 +148,14 @@ write_radvd_config() {
 		printf '# RA is sent only as unicast to clients listed below.\n\n'
 
 		if [ "$ENABLED" -ne 1 ] || [ -z "$clients" ] || [ -z "$prefix" ]; then
-			printf 'interface "%s" {\n' "$LAN"
+			printf 'interface %s {\n' "$LAN"
 			printf '\tAdvSendAdvert off;\n'
 			printf '};\n'
 		else
-			printf 'interface "%s" {\n' "$LAN"
+			printf 'interface %s {\n' "$LAN"
 			printf '\tAdvSendAdvert on;\n'
 			printf '\tAdvRASolicitedUnicast on;\n'
-			printf '\tAdvDefaultLifetime 65535;\n\n'
+			printf '\tAdvDefaultLifetime 9000;\n\n'
 			printf '\tclients {\n'
 			for addr in $clients; do
 				printf '\t\t%s;\n' "$addr"
@@ -223,13 +225,15 @@ start_service() {
 	radvd_bin=$(command -v radvd 2>/dev/null)
 	[ -n "$radvd_bin" ] || return 1
 
+	mkdir -p /var/run
+
 	procd_open_instance gua
-	procd_set_param command "$radvd_bin" -n -C "$GUA_CONFIG"
+	procd_set_param command "$radvd_bin" -n -C "$GUA_CONFIG" -p "$GUA_PIDFILE"
 	procd_set_param respawn
 	procd_close_instance
 
 	procd_open_instance ula
-	procd_set_param command "$radvd_bin" -n -C "$ULA_CONFIG"
+	procd_set_param command "$radvd_bin" -n -C "$ULA_CONFIG" -p "$ULA_PIDFILE"
 	procd_set_param respawn
 	procd_close_instance
 
