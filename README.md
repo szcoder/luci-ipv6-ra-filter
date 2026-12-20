@@ -65,7 +65,33 @@ apk add --allow-untrusted ./radvd-2.20-r1_x86_64.apk
 apk add --allow-untrusted ./luci-app-ipv6-ra-filter-1.0.0-r1_all.apk
 ```
 
-该脚本从 Alpine 3.22 的 musl x86_64 radvd 包提取二进制并重新封装；非 x86_64 架构需要自行使用 OpenWrt SDK 构建 radvd。
+该脚本从 Alpine 3.22 的 musl x86_64 radvd 包提取二进制并重新封装。
+
+arm64 先确认路由器架构：
+
+```sh
+apk --print-arch
+```
+
+然后按实际架构构建，例如 `aarch64_cortex-a53`：
+
+```sh
+./build-radvd-arm64.sh aarch64_cortex-a53
+```
+
+不传架构时默认使用 `aarch64_generic`，生成文件名中的架构与传入参数一致，例如：
+
+```text
+radvd-2.20-r1_aarch64_cortex-a53.apk
+```
+
+再安装：
+
+```sh
+apk add --allow-untrusted ./radvd-2.20-r1_aarch64_cortex-a53.apk
+```
+
+arm64 脚本同样从 Alpine 3.22 的 musl aarch64 radvd 包提取二进制并重新封装；其他架构需要自行使用 OpenWrt SDK 构建 radvd。
 
 组件不依赖 firewall4，也不生成 nftables fragment。
 
